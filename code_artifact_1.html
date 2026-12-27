@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>デイトレタイマー</title>
+    <!-- PWA用メタタグ -->
+    <meta name="theme-color" content="#0b0e11">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="デイトレタイマー">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23121417'/><circle cx='50' cy='50' r='36' fill='none' stroke='%233b82f6' stroke-width='6'/><line x1='50' y1='50' x2='50' y2='26' stroke='%23f1f5f9' stroke-width='6' stroke-linecap='round'/><line x1='50' y1='50' x2='70' y2='50' stroke='%2310b981' stroke-width='5' stroke-linecap='round'/></svg>">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23121417'/><circle cx='50' cy='50' r='36' fill='none' stroke='%233b82f6' stroke-width='6'/><line x1='50' y1='50' x2='50' y2='26' stroke='%23f1f5f9' stroke-width='6' stroke-linecap='round'/><line x1='50' y1='50' x2='70' y2='50' stroke='%2310b981' stroke-width='5' stroke-linecap='round'/></svg>">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+            background-color: #0b0e11;
+            color: #e2e8f0;
+        }
+        .font-mono-num {
+            font-family: 'JetBrains Mono', monospace;
+            font-variant-numeric: tabular-nums;
+        }
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #11161d;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 3px;
+        }
+        /* バーの滑らかなアニメーション */
+        .progress-bar-fill {
+            transition: width 0.08s linear, background-color 0.25s ease;
+        }
+        /* アナログ時計の針 */
+        .clock-hand {
+            transform-origin: 50% 50%;
+            transition: transform 0.05s linear;
+        }
+        /* テーマ定義 */
+        .theme-sbi {
+            --bg-panel: #121417;
+            --bg-card: #1a1d24;
+            --border-color: #2d333f;
+            --text-main: #f1f5f9;
+            --text-sub: #94a3b8;
+            --accent-1m: #3b82f6;
+            --accent-3m: #eab308;
+            --accent-5m: #10b981;
+            --warn-color: #ef4444;
+        }
+        .theme-neon {
+            --bg-panel: #09090b;
+            --bg-card: #111116;
+            --border-color: #27273a;
+            --text-main: #ffffff;
+            --text-sub: #a1a1aa;
+            --accent-1m: #00f0ff;
+            --accent-3m: #ff00aa;
+            --accent-5m: #00ff88;
+            --warn-color: #ff3333;
+        }
+        .theme-minimal {
+            --bg-panel: #18181b;
+            --bg-card: #222226;
+            --border-color: #3f3f46;
+            --text-main: #fafafa;
+            --text-sub: #a1a1aa;
+            --accent-1m: #f4f4f5;
+            --accent-3m: #d4d4d8;
+            --accent-5m: #a1a1aa;
+            --warn-color: #f87171;
+        }
+        .panel-box {
+            background-color: var(--bg-panel);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+        }
+        .card-box {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+        }
+        /* 一時停止時のスタイル */
+        .paused-dim {
+            opacity: 0.72;
+        }
+    </style>
+</head>
+<body class="theme-sbi min-h-screen flex flex-col">
+
+    <!-- ミニマルヘッダー -->
+    <header class="bg-slate-900/90 backdrop-blur border-b border-slate-800 px-3 py-2 sticky top-0 z-50">
+        <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>
+                <h1 class="text-sm font-bold tracking-tight text-slate-100">デイトレタイマー</h1>
+                <span id="header-layout-badge" class="hidden sm:inline-block text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">配置①</span>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button onclick="resetAllOffsets()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 transition flex items-center gap-1" title="全タイマーを9:00基準に同期">
+                    <span>↺ 全同期</span>
+                </button>
+                <button id="btn-toggle-settings" onclick="toggleSettings()" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition flex items-center gap-1">
+                    <span>⚙ 設定</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 設定ドロワー / パネル -->
+    <div id="settings-panel" class="hidden bg-slate-900 border-b border-slate-700 shadow-2xl z-40">
+        <div class="max-w-5xl mx-auto p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+            <!-- 配置案選択 -->
+            <div class="space-y-1.5">
+                <div class="font-bold text-slate-300">レイアウト配置</div>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button onclick="setLayout('layout-1')" class="layout-btn px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-800 text-slate-300 hover:text-white transition" data-layout="layout-1">① 右下・縦型</button>
+                    <button onclick="setLayout('layout-2-slim')" class="layout-btn px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-800 text-slate-300 hover:text-white transition" data-layout="layout-2-slim">② 板用・スリム</button>
+                    <button onclick="setLayout('layout-2-wide')" class="layout-btn px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-800 text-slate-300 hover:text-white transition" data-layout="layout-2-wide">② 板用・ワイド</button>
+                    <button onclick="setLayout('layout-3')" class="layout-btn px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-800 text-slate-300 hover:text-white transition" data-layout="layout-3">③ チャート上・薄型</button>
+                </div>
+            </div>
+
+            <!-- カウントモード -->
+            <div class="space-y-1.5">
+                <div class="font-bold text-slate-300">カウント方式</div>
+                <div class="flex bg-slate-800 rounded-lg p-1 border border-slate-700">
+                    <button id="btn-mode-down" onclick="setCountMode('down')" class="flex-1 py-1 rounded font-medium bg-blue-600 text-white transition">カウントダウン</button>
+                    <button id="btn-mode-up" onclick="setCountMode('up')" class="flex-1 py-1 rounded font-medium text-slate-300 hover:text-white transition">カウントアップ</button>
+                </div>
+                <p class="text-[10px] text-slate-400">※バーは常に左→右へ伸びます</p>
+            </div>
+
+            <!-- テーマ -->
+            <div class="space-y-1.5">
+                <div class="font-bold text-slate-300">カラーテーマ</div>
+                <div class="flex bg-slate-800 rounded-lg p-1 border border-slate-700">
+                    <button onclick="setTheme('theme-sbi')" class="theme-btn flex-1 py-1 rounded font-medium text-slate-300 hover:text-white transition" data-theme="theme-sbi">SBI</button>
+                    <button onclick="setTheme('theme-neon')" class="theme-btn flex-1 py-1 rounded font-medium text-slate-300 hover:text-white transition" data-theme="theme-neon">ネオン</button>
+                    <button onclick="setTheme('theme-minimal')" class="theme-btn flex-1 py-1 rounded font-medium text-slate-300 hover:text-white transition" data-theme="theme-minimal">ミニマル</button>
+                </div>
+            </div>
+
+            <!-- 米国時間表示 -->
+            <div class="space-y-1.5">
+                <div class="font-bold text-slate-300">米国時間表示</div>
+                <button id="btn-toggle-us" onclick="toggleUS()" class="w-full py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium transition">
+                    🇺🇸 米国時間: ON
+                </button>
+                <p class="text-[10px] text-slate-400">各分足の⏸で個別停止・再開できます</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- メイン表示領域 -->
+    <main class="flex-1 flex items-center justify-center p-4 sm:p-6">
+
+        <!-- 配置案①：画面右下・コンパクト縦型 -->
+        <div id="layout-1" class="layout-view panel-box w-full max-w-[280px] rounded-xl p-3 shadow-2xl space-y-2.5">
+            <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-2">
+                <div class="flex items-center gap-2">
+                    <div class="analog-clock-container w-10 h-10 shrink-0" data-size="40"></div>
+                    <div>
+                        <div class="text-[10px] text-[var(--text-sub)] leading-none">JST 東京</div>
+                        <div class="jst-digital font-mono-num text-base font-bold tracking-tight leading-tight">00:00:00</div>
+                    </div>
+                </div>
+                <span class="mode-badge text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">DOWN</span>
+            </div>
+
+            <div class="space-y-2 timer-container" data-layout="vertical"></div>
+
+            <div class="us-section border-t border-[var(--border-color)] pt-2 text-[10px] space-y-1">
+                <div class="flex items-center justify-between">
+                    <span class="text-[var(--text-sub)]">🇺🇸 EST/EDT</span>
+                    <span class="us-digital font-mono-num font-bold text-xs text-slate-200">--:--:--</span>
+                </div>
+                <div class="flex items-center justify-between text-[9px] text-[var(--text-sub)]">
+                    <span>立会: <b class="text-slate-300">23:30-06:00</b></span>
+                    <span class="us-status px-1.5 rounded bg-slate-800 text-emerald-400">NY</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 配置案②（スリム）：板の空き領域用 -->
+        <div id="layout-2-slim" class="layout-view hidden panel-box w-full max-w-[205px] rounded-xl p-2.5 shadow-2xl space-y-2">
+            <div class="flex flex-col items-center border-b border-[var(--border-color)] pb-2">
+                <div class="analog-clock-container w-12 h-12 mb-1" data-size="48"></div>
+                <div class="jst-digital font-mono-num text-sm font-bold">00:00:00</div>
+                <div class="text-[9px] text-[var(--text-sub)]">JST / 9:00基準</div>
+            </div>
+
+            <div class="space-y-2 timer-container" data-layout="slim"></div>
+
+            <div class="us-section border-t border-[var(--border-color)] pt-2 text-[9px] space-y-1 text-center">
+                <div class="text-[var(--text-sub)]">🇺🇸 NY現在時刻</div>
+                <div class="us-digital font-mono-num font-bold text-xs">--:--:--</div>
+                <div class="text-[8px] text-[var(--text-sub)] leading-tight">
+                    プレ 18:00-23:30<br>
+                    立会 23:30-06:00<br>
+                    アフター 06:00-10:00
+                </div>
+            </div>
+        </div>
+
+        <!-- 配置案②（ワイド）：板の空き領域用 -->
+        <div id="layout-2-wide" class="layout-view hidden panel-box w-full max-w-[460px] rounded-xl p-3 shadow-2xl space-y-3">
+            <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="analog-clock-container w-11 h-11 shrink-0" data-size="44"></div>
+                    <div>
+                        <div class="jst-digital font-mono-num text-lg font-bold leading-none">00:00:00</div>
+                        <div class="text-[10px] text-[var(--text-sub)] mt-0.5">日本株 09:00基準</div>
+                    </div>
+                </div>
+                <div class="us-section text-right">
+                    <div class="text-[10px] text-[var(--text-sub)]">🇺🇸 NY (EST/EDT)</div>
+                    <div class="us-digital font-mono-num text-sm font-bold">--:--:--</div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 timer-container" data-layout="grid"></div>
+
+            <div class="us-section flex flex-wrap items-center justify-between gap-1 text-[10px] text-[var(--text-sub)] bg-black/30 rounded px-2 py-1">
+                <span>🇺🇸 米国市場目安 (冬時間)</span>
+                <span>プレ 18:00 / 立会 <b class="text-emerald-400">23:30-06:00</b> / 夜間 06:00-10:00</span>
+            </div>
+        </div>
+
+        <!-- 配置案③：チャート左上隅オーバーレイ用（極薄リボン型） -->
+        <div id="layout-3" class="layout-view hidden panel-box w-full max-w-[660px] rounded-lg px-3 py-2 shadow-2xl backdrop-blur-md bg-opacity-90 flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-1.5 shrink-0 pr-2 border-r border-[var(--border-color)]">
+                <div class="analog-clock-container w-7 h-7" data-size="28"></div>
+                <div class="jst-digital font-mono-num text-xs font-bold">00:00:00</div>
+            </div>
+
+            <div class="flex-1 flex flex-wrap sm:flex-nowrap items-center gap-3 min-w-[260px] timer-container" data-layout="ribbon"></div>
+
+            <div class="us-section shrink-0 pl-2 border-l border-[var(--border-color)] text-[10px] flex items-center gap-1">
+                <span>🇺🇸</span>
+                <span class="us-digital font-mono-num font-bold">--:--</span>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // 選択肢となる分足リスト（秒単位）
+        const INTERVAL_OPTIONS = [
+            { label: '1分', seconds: 60 },
+            { label: '3分', seconds: 180 },
+            { label: '5分', seconds: 300 },
+            { label: '10分', seconds: 600 },
+            { label: '20分', seconds: 1200 },
+            { label: '30分', seconds: 1800 },
+            { label: '1時間', seconds: 3600 }
+        ];
+
+        // 3つのタイマー枠の状態管理
+        // offsetSec: 9:00基準からのズラし秒数（一時停止→再開で自動調整される）
+        let timerSlots = [
+            { id: 0, optionIndex: 0, colorVar: '--accent-1m', isPaused: false, pausedElapsed: 0, offsetSec: 0 },
+            { id: 1, optionIndex: 1, colorVar: '--accent-3m', isPaused: false, pausedElapsed: 0, offsetSec: 0 },
+            { id: 2, optionIndex: 2, colorVar: '--accent-5m', isPaused: false, pausedElapsed: 0, offsetSec: 0 }
+        ];
+
+        // アプリ設定
+        let settings = {
+            layout: 'layout-1',
+            countMode: 'down',
+            theme: 'theme-sbi',
+            showUS: true
+        };
+
+        const LAYOUT_LABELS = {
+            'layout-1': '配置①',
+            'layout-2-slim': '配置② スリム',
+            'layout-2-wide': '配置② ワイド',
+            'layout-3': '配置③ リボン'
+        };
+
+        // 設定の読み込み・保存
+        function loadSettings() {
+            try {
+                const saved = localStorage.getItem('daytrade_timer_settings_v1');
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    settings = { ...settings, ...parsed };
+                }
+            } catch (e) {
+                console.warn('設定の読み込みをスキップしました:', e);
+            }
+        }
+
+        function saveSettings() {
+            try {
+                localStorage.setItem('daytrade_timer_settings_v1', JSON.stringify(settings));
+            } catch (e) {
+                console.warn('設定の保存をスキップしました:', e);
+            }
+        }
+
+        // アナログ時計のSVGを生成
+        function initAnalogClocks() {
+            document.querySelectorAll('.analog-clock-container').forEach(container => {
+                const size = container.dataset.size || 40;
+                container.innerHTML = `
+                    <svg viewBox="0 0 100 100" width="${size}" height="${size}" class="w-full h-full">
+                        <circle cx="50" cy="50" r="46" fill="var(--bg-card)" stroke="var(--border-color)" stroke-width="4"/>
+                        ${[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(deg => `
+                            <line x1="50" y1="8" x2="50" y2="${deg % 90 === 0 ? 16 : 12}" stroke="var(--text-sub)" stroke-width="${deg % 90 === 0 ? 3 : 1.5}" transform="rotate(${deg} 50 50)"/>
+                        `).join('')}
+                        <line class="clock-hand hand-hour" x1="50" y1="50" x2="50" y2="26" stroke="var(--text-main)" stroke-width="5" stroke-linecap="round"/>
+                        <line class="clock-hand hand-min" x1="50" y1="50" x2="50" y2="16" stroke="var(--text-main)" stroke-width="3.5" stroke-linecap="round"/>
+                        <line class="clock-hand hand-sec" x1="50" y1="56" x2="50" y2="12" stroke="#ef4444" stroke-width="2" stroke-linecap="round"/>
+                        <circle cx="50" cy="50" r="4" fill="#ef4444"/>
+                    </svg>
+                `;
+            });
+        }
+
+        // 9:00基準の現在経過秒数を取得
+        function getSecSince9AM(now = new Date()) {
+            const totalSecOfDay = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000;
+            return totalSecOfDay - 9 * 3600;
+        }
+
+        // 各レイアウトコンテナにタイマーUIを描画
+        function renderTimerContainers() {
+            document.querySelectorAll('.timer-container').forEach(container => {
+                const layout = container.dataset.layout;
+                container.innerHTML = '';
+
+                timerSlots.forEach((slot, idx) => {
+                    const opt = INTERVAL_OPTIONS[slot.optionIndex];
+                    const el = document.createElement('div');
+                    const pauseIcon = slot.isPaused ? '▶' : '⏸';
+                    const pauseTitle = slot.isPaused ? '再開' : '一時停止（寄り付き調整）';
+                    const pausedClass = slot.isPaused ? 'paused-dim' : '';
+                    const pauseBtnStyle = slot.isPaused
+                        ? 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+                        : 'bg-black/40 text-slate-300 border-[var(--border-color)] hover:text-white';
+                    const showReset = slot.isPaused || slot.offsetSec !== 0;
+
+                    if (layout === 'vertical') {
+                        el.className = `card-box rounded-lg p-2 space-y-1.5 ${pausedClass}`;
+                        el.innerHTML = `
+                            <div class="flex items-center justify-between gap-1">
+                                <div class="flex items-center gap-1">
+                                    <button onclick="cycleInterval(${idx})" class="text-[11px] font-bold px-2 py-0.5 rounded bg-black/40 hover:bg-black/70 border border-[var(--border-color)] transition cursor-pointer" style="color: var(${slot.colorVar})" title="タップで足種を変更">
+                                        ${opt.label} ▾
+                                    </button>
+                                    <button onclick="togglePause(${idx})" class="text-[10px] w-6 h-5 rounded border flex items-center justify-center transition ${pauseBtnStyle}" title="${pauseTitle}">
+                                        ${pauseIcon}
+                                    </button>
+                                    ${showReset ? `<button onclick="resetSlot(${idx})" class="text-[10px] w-5 h-5 rounded border border-[var(--border-color)] bg-black/40 hover:bg-black/70 text-slate-300 flex items-center justify-center transition" title="9:00基準にリセット">↺</button>` : ''}
+                                </div>
+                                <span class="timer-text-${idx} font-mono-num text-lg font-bold leading-none">00:00</span>
+                            </div>
+                            <div class="w-full h-2.5 bg-black/60 rounded-full overflow-hidden border border-white/5">
+                                <div class="timer-bar-${idx} progress-bar-fill h-full rounded-full" style="width: 0%; background-color: var(${slot.colorVar});"></div>
+                            </div>
+                        `;
+                    } else if (layout === 'slim') {
+                        el.className = `card-box rounded-lg p-1.5 space-y-1 ${pausedClass}`;
+                        el.innerHTML = `
+                            <div class="flex items-center justify-between gap-1">
+                                <div class="flex items-center gap-1">
+                                    <button onclick="cycleInterval(${idx})" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/40 hover:bg-black/70 border border-[var(--border-color)] transition" style="color: var(${slot.colorVar})">
+                                        ${opt.label}
+                                    </button>
+                                    <button onclick="togglePause(${idx})" class="text-[9px] w-5 h-4 rounded border flex items-center justify-center transition ${pauseBtnStyle}" title="${pauseTitle}">
+                                        ${pauseIcon}
+                                    </button>
+                                    ${showReset ? `<button onclick="resetSlot(${idx})" class="text-[9px] w-4 h-4 rounded border border-[var(--border-color)] bg-black/40 text-slate-300 flex items-center justify-center" title="リセット">↺</button>` : ''}
+                                </div>
+                                <span class="timer-text-${idx} font-mono-num text-sm font-bold">00:00</span>
+                            </div>
+                            <div class="w-full h-2 bg-black/60 rounded-full overflow-hidden">
+                                <div class="timer-bar-${idx} progress-bar-fill h-full" style="width: 0%; background-color: var(${slot.colorVar});"></div>
+                            </div>
+                        `;
+                    } else if (layout === 'grid') {
+                        el.className = `card-box rounded-lg p-2 flex flex-col items-center space-y-1.5 ${pausedClass}`;
+                        el.innerHTML = `
+                            <div class="w-full flex items-center justify-between gap-1">
+                                <button onclick="cycleInterval(${idx})" class="flex-1 text-[11px] font-bold py-0.5 rounded bg-black/40 hover:bg-black/70 border border-[var(--border-color)] transition" style="color: var(${slot.colorVar})">
+                                    ${opt.label} ▾
+                                </button>
+                                <button onclick="togglePause(${idx})" class="text-[10px] w-6 h-5 rounded border flex items-center justify-center transition ${pauseBtnStyle}" title="${pauseTitle}">
+                                    ${pauseIcon}
+                                </button>
+                            </div>
+                            <span class="timer-text-${idx} font-mono-num text-xl font-bold leading-none py-0.5">00:00</span>
+                            <div class="w-full h-2 bg-black/60 rounded-full overflow-hidden">
+                                <div class="timer-bar-${idx} progress-bar-fill h-full" style="width: 0%; background-color: var(${slot.colorVar});"></div>
+                            </div>
+                            ${showReset ? `<button onclick="resetSlot(${idx})" class="text-[9px] text-slate-400 hover:text-white transition">↺ 9:00同期</button>` : ''}
+                        `;
+                    } else if (layout === 'ribbon') {
+                        el.className = `flex-1 space-y-0.5 min-w-[95px] ${pausedClass}`;
+                        el.innerHTML = `
+                            <div class="flex items-center justify-between text-[11px] gap-1">
+                                <div class="flex items-center gap-1">
+                                    <button onclick="cycleInterval(${idx})" class="font-bold hover:underline" style="color: var(${slot.colorVar})">${opt.label}</button>
+                                    <button onclick="togglePause(${idx})" class="text-[9px] w-4 h-4 rounded border flex items-center justify-center transition ${pauseBtnStyle}" title="${pauseTitle}">
+                                        ${pauseIcon}
+                                    </button>
+                                    ${showReset ? `<button onclick="resetSlot(${idx})" class="text-[9px] text-slate-400 hover:text-white" title="9:00同期">↺</button>` : ''}
+                                </div>
+                                <span class="timer-text-${idx} font-mono-num font-bold">00:00</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-black/70 rounded-full overflow-hidden">
+                                <div class="timer-bar-${idx} progress-bar-fill h-full" style="width: 0%; background-color: var(${slot.colorVar});"></div>
+                            </div>
+                        `;
+                    }
+
+                    container.appendChild(el);
+                });
+            });
+        }
+
+        // 足種切り替え
+        function cycleInterval(slotIdx) {
+            timerSlots[slotIdx].optionIndex = (timerSlots[slotIdx].optionIndex + 1) % INTERVAL_OPTIONS.length;
+            timerSlots[slotIdx].isPaused = false;
+            timerSlots[slotIdx].offsetSec = 0;
+            renderTimerContainers();
+            updateTick();
+        }
+
+        // 個別の一時停止 / 再開
+        function togglePause(slotIdx) {
+            const slot = timerSlots[slotIdx];
+            const intervalSec = INTERVAL_OPTIONS[slot.optionIndex].seconds;
+            const secSince9AM = getSecSince9AM();
+
+            if (!slot.isPaused) {
+                // 停止時点の経過秒数を保存
+                let elapsed = (secSince9AM - slot.offsetSec) % intervalSec;
+                if (elapsed < 0) elapsed += intervalSec;
+                slot.pausedElapsed = elapsed;
+                slot.isPaused = true;
+            } else {
+                // 再開時に停止していた経過秒数から続きが始まるようオフセットを再計算
+                slot.offsetSec = secSince9AM - slot.pausedElapsed;
+                slot.isPaused = false;
+            }
+            renderTimerContainers();
+            updateTick();
+        }
+
+        // 個別リセット（9:00基準に同期）
+        function resetSlot(slotIdx) {
+            const slot = timerSlots[slotIdx];
+            slot.isPaused = false;
+            slot.offsetSec = 0;
+            slot.pausedElapsed = 0;
+            renderTimerContainers();
+            updateTick();
+        }
+
+        // 全タイマーを9:00基準に同期
+        function resetAllOffsets() {
+            timerSlots.forEach(slot => {
+                slot.isPaused = false;
+                slot.offsetSec = 0;
+                slot.pausedElapsed = 0;
+            });
+            renderTimerContainers();
+            updateTick();
+        }
+
+        // 設定パネル開閉
+        function toggleSettings() {
+            const panel = document.getElementById('settings-panel');
+            panel.classList.toggle('hidden');
+        }
+
+        // レイアウト反映
+        function applySettingsUI() {
+            // レイアウト表示切替
+            document.querySelectorAll('.layout-view').forEach(el => el.classList.add('hidden'));
+            const target = document.getElementById(settings.layout);
+            if (target) target.classList.remove('hidden');
+
+            document.querySelectorAll('.layout-btn').forEach(btn => {
+                const active = btn.dataset.layout === settings.layout;
+                btn.className = active
+                    ? 'layout-btn px-2 py-1.5 rounded-lg border border-blue-500 bg-blue-600 text-white font-bold transition'
+                    : 'layout-btn px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-800 text-slate-300 hover:text-white transition';
+            });
+            const badge = document.getElementById('header-layout-badge');
+            if (badge) badge.textContent = LAYOUT_LABELS[settings.layout] || '';
+
+            // テーマ反映
+            document.body.className = `${settings.theme} min-h-screen flex flex-col`;
+            document.querySelectorAll('.theme-btn').forEach(btn => {
+                const active = btn.dataset.theme === settings.theme;
+                btn.className = active
+                    ? 'theme-btn flex-1 py-1 rounded font-medium bg-slate-600 text-white transition'
+                    : 'theme-btn flex-1 py-1 rounded font-medium text-slate-300 hover:text-white transition';
+            });
+
+            // カウントモード反映
+            const btnDown = document.getElementById('btn-mode-down');
+            const btnUp = document.getElementById('btn-mode-up');
+            if (settings.countMode === 'down') {
+                btnDown.className = 'flex-1 py-1 rounded font-medium bg-blue-600 text-white transition';
+                btnUp.className = 'flex-1 py-1 rounded font-medium text-slate-300 hover:text-white transition';
+            } else {
+                btnUp.className = 'flex-1 py-1 rounded font-medium bg-blue-600 text-white transition';
+                btnDown.className = 'flex-1 py-1 rounded font-medium text-slate-300 hover:text-white transition';
+            }
+            document.querySelectorAll('.mode-badge').forEach(b => {
+                b.textContent = settings.countMode === 'down' ? 'DOWN' : 'UP';
+            });
+
+            // 米国時間表示反映
+            const btnUS = document.getElementById('btn-toggle-us');
+            btnUS.innerHTML = settings.showUS ? '🇺🇸 米国時間: ON' : '🇺🇸 米国時間: OFF';
+            document.querySelectorAll('.us-section').forEach(el => {
+                el.style.display = settings.showUS ? '' : 'none';
+            });
+        }
+
+        function setLayout(layoutId) {
+            settings.layout = layoutId;
+            saveSettings();
+            applySettingsUI();
+        }
+
+        function setCountMode(mode) {
+            settings.countMode = mode;
+            saveSettings();
+            applySettingsUI();
+            updateTick();
+        }
+
+        function setTheme(themeName) {
+            settings.theme = themeName;
+            saveSettings();
+            applySettingsUI();
+        }
+
+        function toggleUS() {
+            settings.showUS = !settings.showUS;
+            saveSettings();
+            applySettingsUI();
+        }
+
+        // フォーマットヘルパー (MM:SS)
+        function formatMS(totalSec) {
+            const s = Math.max(0, Math.floor(totalSec));
+            const m = Math.floor(s / 60);
+            const remS = s % 60;
+            return `${String(m).padStart(2, '0')}:${String(remS).padStart(2, '0')}`;
+        }
+
+        // 毎フレーム更新処理
+        function updateTick() {
+            const now = new Date();
+
+            // 日本時間 (JST)
+            const jstTimeStr = now.toLocaleTimeString('ja-JP', {
+                timeZone: 'Asia/Tokyo',
+                hour12: false,
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+            document.querySelectorAll('.jst-digital').forEach(el => el.textContent = jstTimeStr);
+
+            // アナログ時計の針更新
+            const sec = now.getSeconds() + now.getMilliseconds() / 1000;
+            const min = now.getMinutes() + sec / 60;
+            const hour = (now.getHours() % 12) + min / 60;
+            document.querySelectorAll('.hand-sec').forEach(el => el.style.transform = `rotate(${sec * 6}deg)`);
+            document.querySelectorAll('.hand-min').forEach(el => el.style.transform = `rotate(${min * 6}deg)`);
+            document.querySelectorAll('.hand-hour').forEach(el => el.style.transform = `rotate(${hour * 30}deg)`);
+
+            // 米国時間 (NY)
+            const usTimeStr = now.toLocaleTimeString('en-US', {
+                timeZone: 'America/New_York',
+                hour12: false,
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+            document.querySelectorAll('.us-digital').forEach(el => {
+                el.textContent = el.closest('#layout-3') ? usTimeStr.slice(0, 5) : usTimeStr;
+            });
+
+            // 09:00基準の経過秒数
+            const secSince9AM = getSecSince9AM(now);
+
+            timerSlots.forEach((slot, idx) => {
+                const intervalSec = INTERVAL_OPTIONS[slot.optionIndex].seconds;
+                let elapsed;
+
+                if (slot.isPaused) {
+                    elapsed = slot.pausedElapsed;
+                } else {
+                    elapsed = (secSince9AM - slot.offsetSec) % intervalSec;
+                    if (elapsed < 0) elapsed += intervalSec;
+                }
+
+                const remaining = intervalSec - elapsed;
+                const displaySec = settings.countMode === 'down' ? remaining : elapsed;
+                // カウントダウン・アップに関わらずバーは常に経過に合わせて左から右へ伸びる
+                const ratio = (elapsed / intervalSec) * 100;
+                const isWarning = !slot.isPaused && remaining <= 10;
+
+                document.querySelectorAll(`.timer-text-${idx}`).forEach(el => {
+                    el.textContent = formatMS(displaySec);
+                    if (slot.isPaused) {
+                        el.style.color = '#fbbf24'; // 一時停止中はアンバー
+                    } else {
+                        el.style.color = isWarning ? 'var(--warn-color)' : 'var(--text-main)';
+                    }
+                });
+
+                document.querySelectorAll(`.timer-bar-${idx}`).forEach(el => {
+                    el.style.width = `${ratio}%`;
+                    if (slot.isPaused) {
+                        el.style.backgroundColor = '#f59e0b';
+                    } else {
+                        el.style.backgroundColor = isWarning ? 'var(--warn-color)' : `var(${slot.colorVar})`;
+                    }
+                });
+            });
+
+            requestAnimationFrame(updateTick);
+        }
+
+        // 初期化
+        window.onload = function () {
+            loadSettings();
+            initAnalogClocks();
+            renderTimerContainers();
+            applySettingsUI();
+            updateTick();
+            initPWA();
+        };
+
+        // PWA初期化（単一ファイル完結：Manifest動的生成 + Service Worker Blob登録）
+        function initPWA() {
+            const iconSvg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect width='192' height='192' rx='40' fill='%23121417'/><circle cx='96' cy='96' r='68' fill='none' stroke='%233b82f6' stroke-width='12'/><line x1='96' y1='96' x2='96' y2='48' stroke='%23f1f5f9' stroke-width='12' stroke-linecap='round'/><line x1='96' y1='96' x2='134' y2='96' stroke='%2310b981' stroke-width='10' stroke-linecap='round'/></svg>`;
+            const iconUrl = `data:image/svg+xml,${iconSvg}`;
+
+            // Web App Manifest の動的生成
+            const manifest = {
+                name: 'デイトレタイマー',
+                short_name: 'デイトレ',
+                description: '日本株9:00基準の分足切り替わりカウントタイマー',
+                start_url: location.href,
+                display: 'standalone',
+                background_color: '#0b0e11',
+                theme_color: '#0b0e11',
+                orientation: 'any',
+                icons: [
+                    { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+                    { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+                ]
+            };
+
+            const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+            const manifestUrl = URL.createObjectURL(manifestBlob);
+            const manifestLink = document.createElement('link');
+            manifestLink.rel = 'manifest';
+            manifestLink.href = manifestUrl;
+            document.head.appendChild(manifestLink);
+
+            // Service Worker の登録（HTTPSまたはlocalhost環境で有効）
+            if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+                const swCode = `
+                    const CACHE_NAME = 'daytrade-timer-v1';
+                    self.addEventListener('install', (e) => {
+                        self.skipWaiting();
+                    });
+                    self.addEventListener('activate', (e) => {
+                        e.waitUntil(self.clients.claim());
+                    });
+                    self.addEventListener('fetch', (e) => {
+                        e.respondWith(
+                            fetch(e.request).catch(() => caches.match(e.request))
+                        );
+                    });
+                `;
+                try {
+                    const swBlob = new Blob([swCode], { type: 'text/javascript' });
+                    const swUrl = URL.createObjectURL(swBlob);
+                    navigator.serviceWorker.register(swUrl).catch(() => {});
+                } catch (err) {
+                    console.warn('Service Worker登録をスキップしました:', err);
+                }
+            }
+        }
+    </script>
+</body>
+</html>
